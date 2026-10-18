@@ -7,6 +7,8 @@ LightShaderClass::LightShaderClass()
     m_layout = 0;
     m_sampleState = 0;
     m_matrixBuffer = 0;
+
+    m_cameraBuffer = 0;
     m_lightBuffer = 0;
 }
 
@@ -56,13 +58,16 @@ void LightShaderClass::Shutdown()
 }
 
 bool LightShaderClass::Render(ID3D11DeviceContext* deviceContext, int indexCount, XMMATRIX worldMatrix,
-                              XMMATRIX viewMatrix, XMMATRIX projectionMatrix, ID3D11ShaderResourceView* texture,
-                              XMFLOAT3 lightDirection, XMFLOAT4 ambientColor, XMFLOAT4 diffuseColor)
+                              XMMATRIX viewMatrix, XMMATRIX projectionMatrix,
+                              ID3D11ShaderResourceView* texture, XMFLOAT3 lightDirection, XMFLOAT4 ambientColor,
+                              XMFLOAT4 diffuseColor,
+                              XMFLOAT3 cameraPosition, XMFLOAT4 specularColor, float specularPower)
 {
     bool result;
 
     result = SetShaderParameters(deviceContext, worldMatrix, viewMatrix, projectionMatrix, texture, lightDirection,
-                                 ambientColor, diffuseColor);
+                                 ambientColor, diffuseColor,
+                                 cameraPosition, specularColor, specularPower);
     if (!result)
     {
         return false;
@@ -83,6 +88,7 @@ bool LightShaderClass::InitializeShader(ID3D11Device* device, HWND hwnd, WCHAR* 
     unsigned int numElements;
     D3D11_SAMPLER_DESC samplerDesc;
     D3D11_BUFFER_DESC matrixBufferDesc;
+    D3D11_BUFFER_DESC cameraBufferDesc;
     D3D11_BUFFER_DESC lightBufferDesc;
 
 
@@ -227,6 +233,19 @@ bool LightShaderClass::InitializeShader(ID3D11Device* device, HWND hwnd, WCHAR* 
         return false;
     }
 
+    cameraBufferDesc.Usage = D3D11_USAGE_DYNAMIC;
+    cameraBufferDesc.ByteWidth = sizeof(CameraBufferType);
+    cameraBufferDesc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    cameraBufferDesc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+    cameraBufferDesc.MiscFlags = 0;
+    cameraBufferDesc.StructureByteStride = 0;
+
+    result = device->CreateBuffer(&cameraBufferDesc, NULL, &m_cameraBuffer);
+    if (FAILED(result))
+    {
+        return false;
+    }
+
     // 픽셀 셰이더에 있는 동적 조명 상수 버퍼의 설명 구조체를 설정한다.
     // D3D11_BIND_CONSTANT_BUFFER를 쓸 때 ByteWidth는 항상 16의 배수여야 한다. 아니면 CreateBuffer가 실패한다.
     lightBufferDesc.Usage = D3D11_USAGE_DYNAMIC;
@@ -248,6 +267,13 @@ bool LightShaderClass::InitializeShader(ID3D11Device* device, HWND hwnd, WCHAR* 
 
 void LightShaderClass::ShutdownShader()
 {
+    // Release the camera constant buffer.
+    if (m_cameraBuffer)
+    {
+        m_cameraBuffer->Release();
+        m_cameraBuffer = 0;
+    }
+
     // 조명 상수 버퍼를 해제한다.
     if (m_lightBuffer)
     {
@@ -330,13 +356,15 @@ void LightShaderClass::OutputShaderErrorMessage(ID3D10Blob* errorMessage, HWND h
 bool LightShaderClass::SetShaderParameters(ID3D11DeviceContext* deviceContext, XMMATRIX worldMatrix,
                                            XMMATRIX viewMatrix, XMMATRIX projectionMatrix,
                                            ID3D11ShaderResourceView* texture, XMFLOAT3 lightDirection,
-                                           XMFLOAT4 ambientColor, XMFLOAT4 diffuseColor)
+                                           XMFLOAT4 ambientColor, XMFLOAT4 diffuseColor,
+                                           XMFLOAT3 cameraPosition, XMFLOAT4 specularColor, float specularPower)
 {
     HRESULT result;
     D3D11_MAPPED_SUBRESOURCE mappedResource;
     unsigned int bufferNumber;
     MatrixBufferType* dataPtr;
     LightBufferType* dataPtr2;
+    CameraBufferType* dataPtr3;
 
     // 셰이더에 넘기기 위해 행렬을 전치한다.
     worldMatrix = XMMatrixTranspose(worldMatrix);
@@ -361,11 +389,32 @@ bool LightShaderClass::SetShaderParameters(ID3D11DeviceContext* deviceContext, X
     // 상수 버퍼의 잠금을 해제한다.
     deviceContext->Unmap(m_matrixBuffer, 0);
 
-    // 정점 셰이더에서 상수 버퍼의 위치를 설정한다.
+    // 행렬 버퍼는 정점 셰이더의 첫 번째 상수 버퍼(b0)에 연결한다.
     bufferNumber = 0;
-
-    // 이제 갱신된 값으로 정점 셰이더의 상수 버퍼를 설정한다.
     deviceContext->VSSetConstantBuffers(bufferNumber, 1, &m_matrixBuffer);
+
+    // Lock the camera constant buffer so it can be written to.
+    result = deviceContext->Map(m_cameraBuffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mappedResource);
+    if(FAILED(result))
+    {
+        return false;
+    }
+
+    // Get a pointer to the data in the constant buffer.
+    dataPtr3 = (CameraBufferType*)mappedResource.pData;
+
+    // Copy the camera position into the constant buffer.
+    dataPtr3->cameraPosition = cameraPosition;
+    dataPtr3->padding = 0.0f;
+
+    // Unlock the camera constant buffer.
+    deviceContext->Unmap(m_cameraBuffer, 0);
+
+    // Set the position of the camera constant buffer in the vertex shader.
+    bufferNumber = 1;
+
+    // Now set the camera constant buffer in the vertex shader with the updated values.
+    deviceContext->VSSetConstantBuffers(bufferNumber, 1, &m_cameraBuffer);
 
     // 픽셀 셰이더에 셰이더 텍스처 리소스를 설정한다.
     deviceContext->PSSetShaderResources(0, 1, &texture);
@@ -384,7 +433,9 @@ bool LightShaderClass::SetShaderParameters(ID3D11DeviceContext* deviceContext, X
     dataPtr2->ambientColor = ambientColor;
     dataPtr2->diffuseColor = diffuseColor;
     dataPtr2->lightDirection = lightDirection;
-    dataPtr2->padding = 0.0f;
+    dataPtr2->specularColor = specularColor;
+    dataPtr2->specularPower = specularPower;
+
 
     // 상수 버퍼의 잠금을 해제한다.
     deviceContext->Unmap(m_lightBuffer, 0);

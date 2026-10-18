@@ -49,7 +49,7 @@ bool ApplicationClass::Initialize(int screenWidth, int screenHeight, HWND hwnd)
 
     m_Camera->SetPosition(0.0f, 0.0f, -10.0f);
 
-    strcpy_s(modelFilename, "../data/cube.txt");
+    strcpy_s(modelFilename, "../data/sphere.txt");
 
     strcpy_s(textureFilename, "../data/stone01.tga");
 
@@ -79,8 +79,10 @@ bool ApplicationClass::Initialize(int screenWidth, int screenHeight, HWND hwnd)
 
     m_Light->setAmbientColot(0.15f, 0.15f, 0.15f, 1.0f);
     m_Light->SetDiffuseColor(1.0f, 1.0f, 1.0f, 1.0f);
-    m_Light->SetDirection(1.0f, 0.0f, 0.0f); // 주변광이 큐브에 미치는 영향을 확인할 수 있도록 빛의 방향을 양의 Z축에서 양의 X축으로 변경
-
+    m_Light->SetDirection(1.0f, 0.0f, 1.0f);
+    m_Light->SetSpecularColor(1.0f, 1.0f, 1.0f, 1.0f);
+    m_Light->SetSpecularPower(32.0f);
+    
     return true;
 }
 
@@ -164,7 +166,8 @@ bool ApplicationClass::Render(float rotation)
 
     result = m_LightShader->Render(m_Direct3D->GetDeviceContext(), m_Model->GetIndexCount(), worldMatrix, viewMatrix,
                                    projectionMatrix, m_Model->GetTexture(),
-                                   m_Light->GetDirection(), m_Light->GetAmbientColor(), m_Light->GetDiffuseColor());
+                                   m_Light->GetDirection(), m_Light->GetAmbientColor(), m_Light->GetDiffuseColor(),
+                                   m_Camera->GetPosition(), m_Light->GetSpecularColor(), m_Light->GetSpecularPower());
     if (!result)
     {
         return false;
