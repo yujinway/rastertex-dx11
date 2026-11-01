@@ -23,15 +23,15 @@ public:
     void Shutdown();
     bool Frame();
 
-    bool Render(float);
+    bool Render();
 
 private:
     D3DClass* m_Direct3D;
     CameraClass* m_Camera;
     ModelClass* m_Model;
     LightShaderClass* m_LightShader;
-    LightClass* m_Light;
-    
+    LightClass* m_Lights;
+    int m_numLights;
 };
 
 #endif

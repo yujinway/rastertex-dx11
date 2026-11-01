@@ -1,3 +1,7 @@
+// DEFINES
+// 셰이더가 처리할 점광원 개수. light.ps, LightShaderClass.h의 NUM_LIGHTS와 반드시 같아야 한다.
+#define NUM_LIGHTS 4
+
 // GLOBALS
 cbuffer MatrixBuffer
 {
@@ -6,11 +10,11 @@ cbuffer MatrixBuffer
 	matrix projectionMatrix;
 };
 
-cbuffer CameraBuffer
+// 점광원들의 월드 위치 배열. float4로 두면 원소 하나가 16바이트라 패딩 걱정이 없다.
+cbuffer LightPositionBuffer
 {
-    float3 cameraPosition;
-    float padding;
-}
+	float4 lightPosition[NUM_LIGHTS];
+};
 
 // TYPEDEFS
 struct VertexInputType
@@ -25,14 +29,16 @@ struct PixelInputType
 	float4 position : SV_POSITION;
 	float2 tex : TEXCOORD0;
 	float3 normal : NORMAL;
-    float3 viewDirection : TEXCOORD1;
+	// 정점 -> 각 광원 방향 벡터. 배열이라 TEXCOORD1부터 TEXCOORD4까지 차지한다.
+	float3 lightPos[NUM_LIGHTS] : TEXCOORD1;
 };
 
 // Vertex Shader
 PixelInputType LightVertexShader(VertexInputType input)
 {
 	PixelInputType output;
-    float4 worldPosition;
+	float4 worldPosition;
+	int i;
 
 	// 올바른 행렬 계산을 위해 위치 벡터를 4성분으로 만든다.
 	input.position.w = 1.0f;
@@ -51,14 +57,17 @@ PixelInputType LightVertexShader(VertexInputType input)
 	// 법선 벡터를 정규화한다.
 	output.normal = normalize(output.normal);
 
-    // 월드 공간에서의 정점 위치를 계산한다.
-    worldPosition = mul(input.position, worldMatrix);
-    
-    // 카메라 위치와 월드 공간 정점 위치를 이용해 시선 방향을 구한다.
-    output.viewDirection = cameraPosition.xyz - worldPosition.xyz;
+	// 월드 공간에서의 정점 위치를 계산한다.
+	worldPosition = mul(input.position, worldMatrix);
 
-    // 시선 방향 벡터를 정규화한다.
-    output.viewDirection = normalize(output.viewDirection);
+	for (i = 0; i < NUM_LIGHTS; i++)
+	{
+		// 광원 위치 - 정점 위치 = 정점에서 광원을 바라보는 방향.
+		output.lightPos[i] = lightPosition[i].xyz - worldPosition.xyz;
+
+		// 방향만 필요하므로 정규화한다.
+		output.lightPos[i] = normalize(output.lightPos[i]);
+	}
 
 	return output;
 }
