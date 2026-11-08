@@ -3,9 +3,8 @@
 
 #include "CameraClass.h"
 #include "d3dclass.h"
-#include "ModelClass.h"
-#include "LightShaderClass.h"
-#include "LightClass.h"
+#include "TextureShaderClass.h"
+#include "BitmapClass.h"
 
 const bool FULL_SCREEN = false;
 const bool VSYNC_ENABLED = true;
@@ -28,10 +27,8 @@ public:
 private:
     D3DClass* m_Direct3D;
     CameraClass* m_Camera;
-    ModelClass* m_Model;
-    LightShaderClass* m_LightShader;
-    LightClass* m_Lights;
-    int m_numLights;
+    TextureShaderClass* m_TextureShader;
+    BitmapClass* m_Bitmap;
 };
 
 #endif
