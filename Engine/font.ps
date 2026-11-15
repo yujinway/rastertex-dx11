@@ -1,0 +1,38 @@
+// GLOBALS
+Texture2D shaderTexture : register(t0);
+SamplerState SampleType : register(s0);
+
+// C++에서 문장마다 바꿔 넣는 글자 색이다.
+cbuffer PixelBuffer
+{
+	float4 pixelColor;
+};
+
+// TYPEDEFS
+struct PixelInputType
+{
+	float4 position : SV_POSITION;
+	float2 tex : TEXCOORD0;
+};
+
+// Pixel Shader
+float4 FontPixelShader(PixelInputType input) : SV_TARGET
+{
+	float4 color;
+
+	color = shaderTexture.Sample(SampleType, input.tex);
+
+	// 폰트 텍스처는 검은 바탕에 흰 글자다. 검은 픽셀은 글자가 아닌 바탕이므로 알파를 0으로 만들어 투명하게 한다.
+	if (color.r == 0.0f)
+	{
+		color.a = 0.0f;
+	}
+	// 글자 픽셀(흰색)에 원하는 색을 곱해 글자 색을 입힌다.
+	else
+	{
+		color.a = 1.0f;
+		color = color * pixelColor;
+	}
+
+	return color;
+}

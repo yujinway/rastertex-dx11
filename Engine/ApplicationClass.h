@@ -3,9 +3,9 @@
 
 #include "CameraClass.h"
 #include "d3dclass.h"
-#include "TextureShaderClass.h"
-#include "SpriteClass.h"
-#include "TimerClass.h"
+#include "FontShaderClass.h"
+#include "FontClass.h"
+#include "TextClass.h"
 
 const bool FULL_SCREEN = false;
 const bool VSYNC_ENABLED = true;
@@ -28,9 +28,9 @@ public:
 private:
     D3DClass* m_Direct3D;
     CameraClass* m_Camera;
-    TextureShaderClass* m_TextureShader;
-    SpriteClass* m_Sprite;
-    TimerClass* m_Timer;
+    FontShaderClass* m_FontShader;
+    FontClass* m_Font;
+    TextClass *m_TextString1, *m_TextString2;
 };
 
 #endif

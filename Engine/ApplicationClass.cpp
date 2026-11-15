@@ -5,9 +5,10 @@ ApplicationClass::ApplicationClass()
 {
     m_Direct3D = 0;
     m_Camera = 0;
-    m_TextureShader = 0;
-    m_Sprite = 0;
-    m_Timer = 0;
+    m_FontShader = 0;
+    m_Font = 0;
+    m_TextString1 = 0;
+    m_TextString2 = 0;
 }
 
 
@@ -23,7 +24,7 @@ ApplicationClass::~ApplicationClass()
 
 bool ApplicationClass::Initialize(int screenWidth, int screenHeight, HWND hwnd)
 {
-    char spriteFilename[128];
+    char testString1[32], testString2[32];
     bool result;
 
     m_Direct3D = new D3DClass;
@@ -50,33 +51,46 @@ bool ApplicationClass::Initialize(int screenWidth, int screenHeight, HWND hwnd)
     m_Camera->SetPosition(0.0f, 0.0f, -10.0f);
     m_Camera->Render();
 
-    m_TextureShader = new TextureShaderClass;
-    result = m_TextureShader->Initialize(m_Direct3D->GetDevice(), hwnd);
+    m_FontShader = new FontShaderClass;
+
+    result = m_FontShader->Initialize(m_Direct3D->GetDevice(), hwnd);
     if (!result)
     {
-        MessageBox(hwnd, L"Could not initialize the texture shader object.", L"Error", MB_OK);
+        MessageBox(hwnd, L"Could not initialize the font shader object.", L"Error", MB_OK);
         return false;
     }
 
-    // 이미지 경로 대신 스프라이트 정의 파일을 넘긴다. 이 파일에는 어떤 이미지를 몇 ms 간격으로 바꿔 보여 줄지 적혀 있다.
-    strcpy_s(spriteFilename, "../data/sprite_data_01.txt");
+    // 폰트 텍스처와 글자 위치 정보는 모든 문장이 같이 쓰므로 FontClass는 하나만 만든다.
+    m_Font = new FontClass;
 
-    m_Sprite = new SpriteClass;
-
-    result = m_Sprite->Initialize(m_Direct3D->GetDevice(), m_Direct3D->GetDeviceContext(), screenWidth, screenHeight,
-                                  spriteFilename, 50, 50);
+    result = m_Font->Initialize(m_Direct3D->GetDevice(), m_Direct3D->GetDeviceContext(), 0);
     if (!result)
     {
-        MessageBox(hwnd, L"Could not initialize the sprite object.", L"Error", MB_OK);
+        MessageBox(hwnd, L"Could not initialize the font object.", L"Error", MB_OK);
         return false;
     }
 
-    m_Timer = new TimerClass;
+    strcpy_s(testString1, "Hello");
+    strcpy_s(testString2, "Goodbye");
 
-    result = m_Timer->Initialize();
+    // 문장마다 TextClass를 하나씩 만든다. 인자: 최대 글자 수 32, 문장, 화면 위치 (x, y), 글자 색 (r, g, b)
+    m_TextString1 = new TextClass;
+
+    result = m_TextString1->Initialize(m_Direct3D->GetDevice(), m_Direct3D->GetDeviceContext(), screenWidth,
+                                       screenHeight, 32, m_Font, testString1, 10, 10, 0.0f, 1.0f, 0.0f);
     if (!result)
     {
-        MessageBox(hwnd, L"Could not initialize the timer object.", L"Error", MB_OK);
+        MessageBox(hwnd, L"Could not initialize the first text object.", L"Error", MB_OK);
+        return false;
+    }
+
+    m_TextString2 = new TextClass;
+
+    result = m_TextString2->Initialize(m_Direct3D->GetDevice(), m_Direct3D->GetDeviceContext(), screenWidth,
+                                       screenHeight, 32, m_Font, testString2, 10, 50, 1.0f, 1.0f, 0.0f);
+    if (!result)
+    {
+        MessageBox(hwnd, L"Could not initialize the second text object.", L"Error", MB_OK);
         return false;
     }
 
@@ -86,24 +100,32 @@ bool ApplicationClass::Initialize(int screenWidth, int screenHeight, HWND hwnd)
 
 void ApplicationClass::Shutdown()
 {
-    if (m_Timer)
+    if (m_TextString2)
     {
-        delete m_Timer;
-        m_Timer = 0;
+        m_TextString2->Shutdown();
+        delete m_TextString2;
+        m_TextString2 = 0;
     }
 
-    if (m_Sprite)
+    if (m_TextString1)
     {
-        m_Sprite->Shutdown();
-        delete m_Sprite;
-        m_Sprite = 0;
+        m_TextString1->Shutdown();
+        delete m_TextString1;
+        m_TextString1 = 0;
     }
 
-    if (m_TextureShader)
+    if (m_Font)
     {
-        m_TextureShader->Shutdown();
-        delete m_TextureShader;
-        m_TextureShader = 0;
+        m_Font->Shutdown();
+        delete m_Font;
+        m_Font = 0;
+    }
+
+    if (m_FontShader)
+    {
+        m_FontShader->Shutdown();
+        delete m_FontShader;
+        m_FontShader = 0;
     }
 
     if (m_Camera)
@@ -125,14 +147,7 @@ void ApplicationClass::Shutdown()
 
 bool ApplicationClass::Frame()
 {
-    float frameTime;
     bool result;
-
-    // 지난 프레임부터 지금까지 걸린 시간을 재서 그만큼 스프라이트 애니메이션을 진행시킨다. 먼저 갱신하고 그다음에 그린다.
-    m_Timer->Frame();
-    frameTime = m_Timer->GetTime();
-
-    m_Sprite->Update(frameTime);
 
     result = Render();
     if (!result)
@@ -153,28 +168,34 @@ bool ApplicationClass::Render()
 
     m_Direct3D->GetWorldMatrix(worldMatrix);
     m_Camera->GetViewMatrix(viewMatrix);
-    // 2D는 원근 투영 대신 직교 투영을 쓴다. 거리에 따라 작아지지 않으니 픽셀 크기 그대로 그려진다.
     m_Direct3D->GetOrthoMatrix(orthoMatrix);
 
-    // 2D 렌더링을 시작하기 전에 Z 버퍼를 끈다.
+    // 2D 렌더링이므로 Z 버퍼를 끄고, 글자 주변의 검은 바탕이 투명하게 보이도록 알파 블렌딩을 켠다.
     m_Direct3D->TurnZBufferOff();
+    m_Direct3D->EnableAlphaBlending();
 
-    result = m_Sprite->Render(m_Direct3D->GetDeviceContext());
+    // 문장 버퍼를 파이프라인에 올리고, 같은 폰트 텍스처에 문장마다 다른 색을 넘겨 그린다.
+    m_TextString1->Render(m_Direct3D->GetDeviceContext());
+
+    result = m_FontShader->Render(m_Direct3D->GetDeviceContext(), m_TextString1->GetIndexCount(), worldMatrix,
+                                  viewMatrix, orthoMatrix, m_Font->GetTexture(), m_TextString1->GetPixelColor());
     if (!result)
     {
         return false;
     }
 
-    // 투영 행렬 자리에 직교 행렬을 넘긴다. GetTexture()는 이번 프레임에 보여 줄 텍스처 한 장을 돌려준다.
-    result = m_TextureShader->Render(m_Direct3D->GetDeviceContext(), m_Sprite->GetIndexCount(), worldMatrix, viewMatrix,
-                                     orthoMatrix, m_Sprite->GetTexture());
+    m_TextString2->Render(m_Direct3D->GetDeviceContext());
+
+    result = m_FontShader->Render(m_Direct3D->GetDeviceContext(), m_TextString2->GetIndexCount(), worldMatrix,
+                                  viewMatrix, orthoMatrix, m_Font->GetTexture(), m_TextString2->GetPixelColor());
     if (!result)
     {
         return false;
     }
 
-    // 다음 프레임의 3D 렌더링을 위해 Z 버퍼를 다시 켠다.
+    // 다음 프레임의 3D 렌더링을 위해 원래 상태로 되돌린다.
     m_Direct3D->TurnZBufferOn();
+    m_Direct3D->DisableAlphaBlending();
 
     m_Direct3D->EndScene();
 

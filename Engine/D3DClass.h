@@ -37,6 +37,9 @@ public:
 	void TurnZBufferOn();
 	void TurnZBufferOff();
 
+	void EnableAlphaBlending();
+	void DisableAlphaBlending();
+
 private:
 	bool m_vsync_enabled;
 	int m_videoCardMemory;
@@ -54,6 +57,8 @@ private:
 	XMMATRIX m_orthoMatrix;
 	D3D11_VIEWPORT m_viewport;
 	ID3D11DepthStencilState* m_depthDisabledStencilState;
+	ID3D11BlendState* m_alphaEnableBlendingState;
+	ID3D11BlendState* m_alphaDisableBlendingState;
 };
 
 #endif
