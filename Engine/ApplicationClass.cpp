@@ -7,8 +7,8 @@ ApplicationClass::ApplicationClass()
     m_Camera = 0;
     m_FontShader = 0;
     m_Font = 0;
-    m_TextString1 = 0;
-    m_TextString2 = 0;
+    m_Fps = 0;
+    m_FpsString = 0;
 }
 
 
@@ -24,7 +24,7 @@ ApplicationClass::~ApplicationClass()
 
 bool ApplicationClass::Initialize(int screenWidth, int screenHeight, HWND hwnd)
 {
-    char testString1[32], testString2[32];
+    char fpsString[32];
     bool result;
 
     m_Direct3D = new D3DClass;
@@ -47,7 +47,7 @@ bool ApplicationClass::Initialize(int screenWidth, int screenHeight, HWND hwnd)
         return false;
     }
 
-    // 카메라가 움직이지 않으므로 뷰 행렬은 여기서 한 번만 만들어 둔다.
+    // 카메라 위치가 고정이므로 뷰 행렬을 초기화 때 한 번만 계산한다.
     m_Camera->SetPosition(0.0f, 0.0f, -10.0f);
     m_Camera->Render();
 
@@ -60,7 +60,7 @@ bool ApplicationClass::Initialize(int screenWidth, int screenHeight, HWND hwnd)
         return false;
     }
 
-    // 폰트 텍스처와 글자 위치 정보는 모든 문장이 같이 쓰므로 FontClass는 하나만 만든다.
+    // 폰트 텍스처와 글자별 UV 정보는 모든 TextClass가 공유하므로 FontClass는 하나만 생성한다.
     m_Font = new FontClass;
 
     result = m_Font->Initialize(m_Direct3D->GetDevice(), m_Direct3D->GetDeviceContext(), 0);
@@ -70,27 +70,23 @@ bool ApplicationClass::Initialize(int screenWidth, int screenHeight, HWND hwnd)
         return false;
     }
 
-    strcpy_s(testString1, "Hello");
-    strcpy_s(testString2, "Goodbye");
+    m_Fps = new FpsClass;
 
-    // 문장마다 TextClass를 하나씩 만든다. 인자: 최대 글자 수 32, 문장, 화면 위치 (x, y), 글자 색 (r, g, b)
-    m_TextString1 = new TextClass;
+    m_Fps->Initialize();
 
-    result = m_TextString1->Initialize(m_Direct3D->GetDevice(), m_Direct3D->GetDeviceContext(), screenWidth,
-                                       screenHeight, 32, m_Font, testString1, 10, 10, 0.0f, 1.0f, 0.0f);
+    // FPS가 가질 수 없는 값(-1)으로 초기화해서 첫 UpdateFps 호출 때 텍스트가 반드시 갱신되게 한다.
+    m_previousFps = -1;
+
+    // 첫 FPS 측정은 1초 뒤에 끝나므로 초기 텍스트를 "Fps: 0"으로 설정한다.
+    strcpy_s(fpsString, "Fps: 0");
+
+    m_FpsString = new TextClass;
+
+    result = m_FpsString->Initialize(m_Direct3D->GetDevice(), m_Direct3D->GetDeviceContext(), screenWidth,
+                                     screenHeight, 32, m_Font, fpsString, 10, 10, 0.0f, 1.0f, 0.0f);
     if (!result)
     {
-        MessageBox(hwnd, L"Could not initialize the first text object.", L"Error", MB_OK);
-        return false;
-    }
-
-    m_TextString2 = new TextClass;
-
-    result = m_TextString2->Initialize(m_Direct3D->GetDevice(), m_Direct3D->GetDeviceContext(), screenWidth,
-                                       screenHeight, 32, m_Font, testString2, 10, 50, 1.0f, 1.0f, 0.0f);
-    if (!result)
-    {
-        MessageBox(hwnd, L"Could not initialize the second text object.", L"Error", MB_OK);
+        MessageBox(hwnd, L"Could not initialize the fps text object.", L"Error", MB_OK);
         return false;
     }
 
@@ -100,18 +96,18 @@ bool ApplicationClass::Initialize(int screenWidth, int screenHeight, HWND hwnd)
 
 void ApplicationClass::Shutdown()
 {
-    if (m_TextString2)
+    if (m_FpsString)
     {
-        m_TextString2->Shutdown();
-        delete m_TextString2;
-        m_TextString2 = 0;
+        m_FpsString->Shutdown();
+        delete m_FpsString;
+        m_FpsString = 0;
     }
 
-    if (m_TextString1)
+    // FpsClass는 D3D 자원을 갖지 않으므로 Shutdown 없이 delete만 호출한다.
+    if (m_Fps)
     {
-        m_TextString1->Shutdown();
-        delete m_TextString1;
-        m_TextString1 = 0;
+        delete m_Fps;
+        m_Fps = 0;
     }
 
     if (m_Font)
@@ -149,7 +145,72 @@ bool ApplicationClass::Frame()
 {
     bool result;
 
+    result = UpdateFps();
+    if (!result)
+    {
+        return false;
+    }
+
     result = Render();
+    if (!result)
+    {
+        return false;
+    }
+
+    return true;
+}
+
+
+bool ApplicationClass::UpdateFps()
+{
+    char tempString[16], finalString[16];
+    float red, green, blue;
+    int fps;
+    bool result;
+
+    m_Fps->Frame();
+
+    fps = m_Fps->GetFps();
+
+    // FPS 값은 최대 1초에 한 번 바뀐다. 이전 값과 같으면 정점 버퍼를 다시 쓰지 않고 반환한다.
+    if (m_previousFps == fps)
+    {
+        return true;
+    }
+
+    m_previousFps = fps;
+
+    // 표시 자릿수를 최대 다섯 자리로 제한한다.
+    if (fps > 99999)
+    {
+        fps = 99999;
+    }
+
+    sprintf_s(tempString, "%d", fps);
+
+    strcpy_s(finalString, "Fps: ");
+    strcat_s(finalString, tempString);
+
+    if (fps >= 60)
+    {
+        red = 0.0f;
+        green = 1.0f;
+        blue = 0.0f;
+    }
+    else if (fps >= 30)
+    {
+        red = 1.0f;
+        green = 1.0f;
+        blue = 0.0f;
+    }
+    else
+    {
+        red = 1.0f;
+        green = 0.0f;
+        blue = 0.0f;
+    }
+
+    result = m_FpsString->UpdateText(m_Direct3D->GetDeviceContext(), m_Font, finalString, 10, 10, red, green, blue);
     if (!result)
     {
         return false;
@@ -170,30 +231,21 @@ bool ApplicationClass::Render()
     m_Camera->GetViewMatrix(viewMatrix);
     m_Direct3D->GetOrthoMatrix(orthoMatrix);
 
-    // 2D 렌더링이므로 Z 버퍼를 끄고, 글자 주변의 검은 바탕이 투명하게 보이도록 알파 블렌딩을 켠다.
+    // 나중에 그린 텍스트가 앞에 보이도록 Z 버퍼를 끈다.
+    // 폰트 픽셀 셰이더가 검은 배경 픽셀의 알파를 0으로 만들므로, 알파 블렌딩을 켜서 그 부분을 투명하게 처리한다.
     m_Direct3D->TurnZBufferOff();
     m_Direct3D->EnableAlphaBlending();
 
-    // 문장 버퍼를 파이프라인에 올리고, 같은 폰트 텍스처에 문장마다 다른 색을 넘겨 그린다.
-    m_TextString1->Render(m_Direct3D->GetDeviceContext());
+    m_FpsString->Render(m_Direct3D->GetDeviceContext());
 
-    result = m_FontShader->Render(m_Direct3D->GetDeviceContext(), m_TextString1->GetIndexCount(), worldMatrix,
-                                  viewMatrix, orthoMatrix, m_Font->GetTexture(), m_TextString1->GetPixelColor());
+    result = m_FontShader->Render(m_Direct3D->GetDeviceContext(), m_FpsString->GetIndexCount(), worldMatrix,
+                                  viewMatrix, orthoMatrix, m_Font->GetTexture(), m_FpsString->GetPixelColor());
     if (!result)
     {
         return false;
     }
 
-    m_TextString2->Render(m_Direct3D->GetDeviceContext());
-
-    result = m_FontShader->Render(m_Direct3D->GetDeviceContext(), m_TextString2->GetIndexCount(), worldMatrix,
-                                  viewMatrix, orthoMatrix, m_Font->GetTexture(), m_TextString2->GetPixelColor());
-    if (!result)
-    {
-        return false;
-    }
-
-    // 다음 프레임의 3D 렌더링을 위해 원래 상태로 되돌린다.
+    // 3D 렌더링 기본 상태(Z 버퍼 켬, 알파 블렌딩 끔)로 복구한다.
     m_Direct3D->TurnZBufferOn();
     m_Direct3D->DisableAlphaBlending();
 

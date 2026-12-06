@@ -1,4 +1,4 @@
-#ifndef _APPLICATIONCLASS_H_
+﻿#ifndef _APPLICATIONCLASS_H_
 #define _APPLICATIONCLASS_H_
 
 #include "CameraClass.h"
@@ -6,6 +6,7 @@
 #include "FontShaderClass.h"
 #include "FontClass.h"
 #include "TextClass.h"
+#include "FpsClass.h"
 
 const bool FULL_SCREEN = false;
 const bool VSYNC_ENABLED = true;
@@ -23,14 +24,18 @@ public:
     void Shutdown();
     bool Frame();
 
+private:
     bool Render();
+    bool UpdateFps();
 
 private:
     D3DClass* m_Direct3D;
     CameraClass* m_Camera;
     FontShaderClass* m_FontShader;
     FontClass* m_Font;
-    TextClass *m_TextString1, *m_TextString2;
+    FpsClass* m_Fps;
+    TextClass* m_FpsString;
+    int m_previousFps; // 마지막으로 m_FpsString에 기록한 FPS 값 (변경 여부 비교용)
 };
 
 #endif
